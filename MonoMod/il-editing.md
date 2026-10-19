@@ -1,19 +1,23 @@
 # IL Editing
-IL Editing is the process of editing a method's CIL with MonoMod using `ILHook`s, this allows for finer more granular control than standard `Hook`s (commonly referred to as detours) provide.
+IL Editing is the process of editing a method's CIL with MonoMod using `ILHook`s, this allows for finer more granular
+control than standard `Hook`s (commonly referred to as detours) provide.
 
 tModLoader provides generated events for hooking vanilla methods (usually `On`/`IL_TypeName.MethodName`.)
-If a method is not provided by these events you should use `MonoModHooks.Add`/`Modify`to apply hooks, (`Add` being for detours whilst `Modify` being for IL edits.)\
+If a method is not provided by these events you should use `MonoModHooks.Add`/`Modify`to apply hooks,
+(`Add` being for detours while `Modify` being for IL edits.)\
 Hooks applied in the manner listed above do NOT have to be unloaded manually.
 
 Although this guide is targeted at tModLoader mod developers, most information is applicable to all projects that use MonoMod.
 
 # Prerequisites
-- [ILSpy](https://github.com/icsharpcode/ilspy) - Allows for browsing of disassembly, with options to show C# lines above their respective instructions.
+- [ILSpy](https://github.com/icsharpcode/ilspy) - Allows for browsing of disassembly,
+- with options to show C# lines above their respective instructions.
 - Familiarity with tModLoader and Terraria's codebase.
 
 # Concepts
 ## The Stack
-The stack is a collection of values that can be added to (pushed,) or removed from (popped;) instructions may push values to and from the stack.\
+The stack is a collection of values that can be added to (pushed,) or removed from (popped;)
+instructions may push values to and from the stack.\
 The stack is a first-in, last-out list where the most recently pushed value is the first to be popped.
 
 **TODO:** Further reading
@@ -22,8 +26,10 @@ The stack is a first-in, last-out list where the most recently pushed value is t
 An Operation Code (Opcode) also called an instruction, specifies what operation to preform.
 
 > [!IMPORTANT]
-> It is vital that you understand what each Opcode does when writing edits, ILSpy gives a tooltip when hovering an instruction and will open documentation when clicked.\
-> <img src="ILSpyTooltip.png">
+> It is vital that you understand what each Opcode does when writing edits, ILSpy
+> gives a tooltip when hovering an instruction and will open documentation when clicked.\
+> <img src="ILSpyTooltip.png">\
+> A list of IL Opcodes can be found [here](https://en.wikipedia.org/wiki/List_of_CIL_instructions).
 
 ### Examples:
 <table>
@@ -150,10 +156,13 @@ IL_0006: stloc 0
 </table>
 
 ## ILCursor
-The `ILCursor` type is the standard way of manipulating `ILContext`, can be initialized directly from the `ILContext` instance provided in edits.
-`ILCursor` provides various methods for navigating the context, namely (`Try`)`GotoNext`/`Prev`and `FindNext`/`Prev`, these methods should always be used instead of manually setting `ILCursor.Index`.
+The `ILCursor` type is the standard way of manipulating `ILContext`, can be initialized
+directly from the `ILContext` instance provided in edits. `ILCursor` provides various methods
+for navigating the context, namely (`Try`)`GotoNext`/`Prev`and `FindNext`/`Prev`, these
+methods should always be used instead of manually setting `ILCursor.Index`.
 
-Use `ILCursor.Emit` or `ILCursor.Emit[X]` (With `[X]` as the name of the Opcode) to insert an instruction at the index of the cursor, this will move the cursor after the emitted instruction as well.
+Use `ILCursor.Emit` or `ILCursor.Emit[X]` (With `[X]` as the name of the Opcode) to insert an
+instruction at the index of the cursor, this will move the cursor after the emitted instruction as well.
 
 `ILCursor.Remove`(`Range`) removes the next instruction(s), should NOT be used for compatibility with other mods, (although context dependant.)
 
@@ -172,7 +181,8 @@ if (jumpCheckTarget is null)
     return;
 }
 ```
-When matching instructions be aware of incoming labels that point to the next instruction, use `ILCursor.MoveAfterLabels` to have the cursor redirect incoming labels to the newly emitted instruction.\
+When matching instructions be aware of incoming labels that point to the next instruction,
+use `ILCursor.MoveAfterLabels` to have the cursor redirect incoming labels to the newly emitted instruction.\
 ### Example:
 Say we have the following context:
 
@@ -220,47 +230,26 @@ c.GotoNext(
     i => i.MatchLdcI4(out _)
 );
 ```
-we would be placed before `IL_0003`, but any newly emitted instructions would be placed before the label, you can think of this as us emitting inside the `if` statement.
+we would be placed before `IL_0003`, but any newly emitted instructions would be placed before
+the label, you can think of this as us emitting inside the `if` statement.
 You can use `ILCursor.MoveAfterLabels` to emit instructions correctly.
 
 > [!NOTE]
 > `MoveType.AfterLabels` is also applicable here as it acts the same as matching before the instructions and moving after labels, but may hinder readability.
 
 # Limitations
-## In-lining
+## Inlining
 Certain methods, particularly smaller methods that are not decorated with `[MethodImpl(MethodImplOptions.NoInlining)]` may be inlined,
 in which methods invoking the target method will replace the target method with its body directly, unapplying any hooks.
 This manifests seemingly randomly and can differ from session to session.
 
-This however can be rectified by applying a blank edit to all methods that use the target method (found easily by using ILSpy's analyze feature) after applying hooks to the target method.
+This however can be rectified by applying a blank edit to all methods that use the target method
+(found easily by using ILSpy's analyze feature) after applying hooks to the target method.
 ```cs
 On_FilterManager.CanCapture += (_, _) => true;
 
 // "Re-JITs" Main.DoDraw, causing the method to consider FilterManager.CanCapture with our hooks applied.
 IL_Main.DoDraw += _ => { };
-```
-## Garbage Collection
-The `On_`/`IL_` events tModLoader generates hold their own strong references internally, so subscribing to them is safe and does not require you to keep anything alive yourself.
-
-If instead you apply a hook manually, e.g. via `new ILHook(...)` or `MonoModHooks.Modify`, the returned handle is what keeps the patch alive. If you don't store that handle somewhere that outlives the method call that created it (a local variable, for example), nothing is left referencing it which means the garbage collector is free to collect it, and your edit silently stops applying while the game keeps running. This is especially deceptive because it doesn't throw or log anything, as if the hook was never applied.
-
-To avoid this, store the hook in a `static` field for the lifetime of your mod, and dispose it in `Unload` if you didn't use the generated `On_`/`IL_` events or `MonoModHooks`.
-```cs
-private static ILHook manualHook;
-
-public static void Load()
-{
-    manualHook = new ILHook(
-        typeof(Whatever).GetMethod("SomeMethod"),
-        Whatever_SomeMethod
-    );
-}
-
-public static void Unload()
-{
-    manualHook?.Dispose();
-    manualHook = null;
-}
 ```
 
 # Best Practices
@@ -285,22 +274,32 @@ public static void Unload()
 # Simple Example
 Say we want to double the Heart Lantern's life regen bonus inside `Player.UpdateLifeRegen`, without touching anything else about the method.
 
-Open `tModLoader.dll` in ILSpy, find `Terraria.Player.UpdateLifeRegen`, and locate this block in the decompiled C#:
+Open `tModLoader.dll` in ILSpy, find `Player.UpdateLifeRegen`, and locate this block in the decompiled C#:
+
 ```cs
 if (whoAmI == Main.myPlayer && Main.SceneMetrics.HasHeartLantern)
 {
     lifeRegen += 2;
 }
 ```
-Then switch ILSpy's language drop-down from C# to IL to see what that part actually compiles to:
+
+Then switch ILSpy's language drop-down from `C#` to `IL with C#` to see what that part actually compiles to:
+
+<details>
+<summary><code>Player.UpdateLifeRegen</code></summary>
+    
 ```il
+// if (whoAmI == Main.myPlayer && Main.SceneMetrics.HasHeartLantern)
 IL_0488: ldarg.0
 IL_0489: ldfld int32 Terraria.Entity::whoAmI
 IL_048e: ldsfld int32 Terraria.Main::myPlayer
 IL_0493: bne.un.s IL_04af
+
 IL_0495: ldsfld class Terraria.SceneMetrics Terraria.Main::SceneMetrics
 IL_049a: callvirt instance bool Terraria.SceneMetrics::get_HasHeartLantern()
 IL_049f: brfalse.s IL_04af
+
+// lifeRegen += 2;
 IL_04a1: ldarg.0
 IL_04a2: ldarg.0
 IL_04a3: ldfld int32 Terraria.Player::lifeRegen
@@ -308,13 +307,18 @@ IL_04a8: ldc.i4.2
 IL_04a9: add
 IL_04aa: stfld int32 Terraria.Player::lifeRegen
 ```
+
+</details>
+
 > [!NOTE]
 > Above context is from tModLoader 1.4.4.9; context may change between versions!
 
 The `ldc.i4.2` at `IL_04a8` is the number we want to double.
-But we cannot match to it directly, `ldc.i4.2`, and similar instructions appear more than once in this method, using `GotoNext` will only match to the fist instance;
+But we cannot match to it directly, `ldc.i4.2`, and similar instructions appear more than
+once in this method, using `GotoNext` will only match to the fist instance;
 so we match to a unique instruction near the target:\
-`SceneMetrics::get_HasHeartLantern` is called exactly once in `UpdateLifeRegen`, and a method reference holds up through vanilla updates and other mod's edits far better than a bare constant does.
+`SceneMetrics::get_HasHeartLantern` is called exactly once in `UpdateLifeRegen`, and a
+method reference holds up through vanilla updates and other mod's edits far better than a bare constant does.
 
 ```cs
 public override void Load()
@@ -365,7 +369,7 @@ private static void UpdateLifeRegen_DoubleHeartLanternRegen(ILContext il)
 }
 ```
 
-Here's what the context may look like following the patch:
+Here's what the altered part of the context may look like following the patch:
 ```il
 IL_04a3: ldfld int32 Terraria.Player::lifeRegen
 IL_04a8: ldc.i4.2
@@ -375,7 +379,7 @@ IL_04a9: add
 IL_04aa: stfld int32 Terraria.Player::lifeRegen
 ```
 
-Heart Lanterns now give +4 regen instead of +2. Every 2 points of lifeRegen heals 1 HP per second, so that's 2 HP/s instead of 1 HP/s.
+Heart Lanterns now give +4 regen instead of +2. Every 2 points of `lifeRegen` heals 1 HP per second, so that's 2 HP/s instead of 1 HP/s.
 
 Now say you want to make this effect conditional, based on some value in a `ModPlayer` for instance.
 You would need to grab the player instance from the context, then pass it into a custom method.
@@ -428,7 +432,82 @@ private static void UpdateLifeRegen_DoubleHeartLanternRegen(ILContext il)
 ```
 
 # Complex Example
-- Outline injection of custom logic into some method that makes use of branching.
+Certain vanilla items in vanilla have unique right click functionality in the inventory,
+such as grab bags, and item transformation (Shell Phone, Rubblemaker) this behavior however, is not normally replicable with TMLs hooks alone,
+as using `RightClick` with `CanRightClick` will play `SoundID.Grab`, meaning that it may overlap with custom behavior.\
+`ModItem.RightClick` is called by `ItemLoader.RightClickCallHooks` then just `ItemLoader.RightClick` which is resposible for playing the sound effect.\
+A way you may want to make this conditional is by using a custom ID set,
+see [this PR](https://github.com/tModLoader/tModLoader/pull/4381) for more information.
+
+> [!NOTE]
+> `ItemLoader.RightClick` is not provided by tModLoader's generated hooks (as it is part of
+> the `Terraria.ModLoader` namespace) and thus edits must be manually applied.\
+> Additionally `ItemLoader.RightClick` is a particularly short method, and may inline at runtime;
+> methods pointing to it should be re-JITed, see: [Limitations/Inlining](#inlining).
+
+```cs
+public override void Load()
+{
+    MonoModHooks.Modify(
+        typeof(ItemLoader).GetMethod(
+            nameof(ItemLoader.RightClick),
+            BindingFlags.Public | BindingFlags.Static
+        ),
+        RightClick_HasRightClickSound
+    );
+
+    // Blank IL edit to re-JIT methods that call ItemLoader.RightClick
+    IL_ItemSlot.RightClick += _ => { };
+    IL_ItemSlot.GetGamepadInstructions_ItemArray_int_int += _ => { };
+}
+```
+
+In ILSpy open `ItemLoader.RightClick` with the language set to `IL with C#`:
+
+<details>
+<summary><code>ItemLoader.RightClick</code></summary>
+    
+```il
+// RightClickCallHooks(item, player);
+IL_0000: ldarg.0
+IL_0001: ldarg.1
+IL_0002: call void Terraria.ModLoader.ItemLoader::RightClickCallHooks(class Terraria.Item, class Terraria.Player)
+// if (ConsumeItem(item, player) && --item.stack == 0)
+IL_0007: ldarg.0
+IL_0008: ldarg.1
+IL_0009: call bool Terraria.ModLoader.ItemLoader::ConsumeItem(class Terraria.Item, class Terraria.Player)
+IL_000e: brfalse.s IL_002a
+
+IL_0010: ldarg.0
+IL_0011: dup
+IL_0012: ldfld int32 Terraria.Item::stack
+IL_0017: ldc.i4.1
+IL_0018: sub
+IL_0019: stloc.0
+IL_001a: ldloc.0
+IL_001b: stfld int32 Terraria.Item::stack
+// item.SetDefaults();
+IL_0020: ldloc.0
+IL_0021: brtrue.s IL_002a
+
+IL_0023: ldarg.0
+IL_0024: ldc.i4.0
+IL_0025: callvirt instance void Terraria.Item::SetDefaults(int32)
+
+// SoundEngine.PlaySound(7);
+IL_002a: ldc.i4.7
+IL_002b: ldc.i4.m1
+IL_002c: ldc.i4.m1
+IL_002d: ldc.i4.1
+IL_002e: ldc.r4 1
+IL_0033: ldc.r4 0.0
+IL_0038: call class [FNA]Microsoft.Xna.Framework.Audio.SoundEffectInstance Terraria.Audio.SoundEngine::PlaySound(int32, int32, int32, int32, float32, float32)
+IL_003d: pop
+```
+
+</details>
+
+We'll need to use branching to "jump" over the `SoundEngine.PlaySound` call.
 
 # Debugging
 - Outline common errors and what causes them.
