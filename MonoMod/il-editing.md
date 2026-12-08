@@ -54,10 +54,10 @@ IL_0000: ldc.i4.0
 // Load the string "Hello" onto the stack
 IL_0001: ldstr "Hello"
 // Creates a new object of SomeType, and pushes it to the stack
-IL_0002: newobj instance void Whatever.SomeType::.ctor()
+IL_0006: newobj instance void Whatever.SomeType::.ctor()
 // Calls the static method SomeMethod and pops
 // the arguments off of the stack
-IL_0003: call void Whatever::SomeMethod(int32, string, class Whatever.SomeType)
+IL_000b: call void Whatever::SomeMethod(int32, string, class Whatever.SomeType)
 ```
 
 </td>
@@ -103,24 +103,24 @@ x += 0.5;
 IL_0000: ldsfld float32 Main::GlobalTimeWrappedHourly
 // Pops the top value off of the stack to MathF.Sin
 // and pushes the output to the stack
-IL_0001: call float32 MathF::Sin(float32)
+IL_0005: call float32 MathF::Sin(float32)
 // Pushes the current value on the stack to the
 // local 'x' represented by the index 0
-IL_0002: stloc 0
+IL_000a: stloc 0
 // Loads the local at index 0
-IL_0003: ldloc 0
+IL_000b: ldloc 0
 // Load a float32 with the value 2 onto the stack
-IL_0004: ldc.r4 2
+IL_000c: ldc.r4 2
 // Divides the 2nd value on the stack by the top value
 // popping them and pushing the result
-IL_0005: div
-IL_0006: stloc 0
-IL_0003: ldloc 0
-IL_0004: ldc.r4 0.5
+IL_0011: div
+IL_0012: stloc 0
+IL_0013: ldloc 0
+IL_0014: ldc.r4 0.5
 // Adds the top value on the stack to the 2nd value
 // popping them and pushing the result
-IL_0005: add
-IL_0006: stloc 0
+IL_0019: add
+IL_001a: stloc 0
 ```
 
 </td>
@@ -206,23 +206,23 @@ Whatever.CoolMultipleArgMethod(0, 1, 2);
 ```il
 // if (Whatever.SomeStaticBool)
 IL_0000: ldsfld bool Whatever::SomeStaticBool
-IL_0001: brfalse IL_0003
+IL_0005: brfalse IL_000a
 
 // Whatever.Cool0ArgMethod();
-IL_0002: call void Whatever::Cool0ArgMethod()
+IL_000a: call void Whatever::Cool0ArgMethod()
 
 // Whatever.CoolMultipleArgMethod(0, 1, 2);
-IL_0003: ldc.i4.0 
-IL_0004: ldc.i4.1
-IL_0005: ldc.i4 2
-IL_0006: call void Whatever::CoolMultipleArgMethod(int32, int32, int32)
+IL_000f: ldc.i4.0 
+IL_0010: ldc.i4.1
+IL_0011: ldc.i4 2
+IL_0016: call void Whatever::CoolMultipleArgMethod(int32, int32, int32)
 ```
 
 </td>
 </tr>
 </table>
 
-Note the incoming label on `IL_0003`,
+Note the incoming label on `IL_000a`,
 if we were to match like so:
 ```cs
 c.GotoNext(
@@ -230,7 +230,7 @@ c.GotoNext(
     i => i.MatchLdcI4(out _)
 );
 ```
-we would be placed before `IL_0003`, but any newly emitted instructions would be placed before
+we would be placed before `IL_000a`, but any newly emitted instructions would be placed before
 the label, you can think of this as us emitting inside the `if` statement.
 You can use `ILCursor.MoveAfterLabels` to emit instructions correctly.
 
